@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Administratora</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+    <div class="container" id="login-panel" style="max-width: 400px;">
+        <h1>Logowanie Administratora</h1>
+        <form class="auth-form" id="admin-login-form">
+            <input type="text" id="login" placeholder="Login Admina" required>
+            <input type="password" id="password" placeholder="Hasło Admina" required>
+            <button type="submit" class="auth-submit-btn">Zaloguj</button>
+            <p id="error-message" style="color: #ff5555; text-align: center;"></p>
+        </form>
+    </div>
+
+    <div class="container hidden" id="control-panel">
+        <h1>Panel Kontrolny Głosowania</h1>
+        <div class="card-display c-gray" style="min-height: 100px;">
+            <p style="font-size: 1.5em; font-weight: bold;">
+                Aktualny stan: <span id="status-text">Zamknięte</span> (Nr: <span id="current-vote-nr">0</span>)
+            </p>
+        </div>
+
+        <div class="btn-group">
+            <button id="open-btn" class="btn c-green">OTWÓRZ GŁOSOWANIE</button>
+            <button id="close-btn" class="btn c-red" disabled>ZAMKNIJ GŁOSOWANIE</button>
+        </div>
+        <p style="text-align: center; margin-top: 20px;">
+            Po zamknięciu system zliczy głosy i wyświetli je na Tablicy Wyników.
+        </p>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        const loginPanel = document.getElementById('login-panel');
+        const controlPanel = document.getElementById('control-panel');
+        const adminLoginForm = document.getElementById('admin-login-form');
+        const errorMessage = document.getElementById('error-message');
+
+        const statusText = document.getElementById('status-text');
+        const currentVoteNr = document.getElementById('current-vote-nr');
+        const openBtn = document.getElementById('open-btn');
+        const closeBtn = document.getElementById('close-btn');
+
+        // --- Logowanie ---
+
+        adminLoginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const login = document.getElementById('login').value;
+            const password = document.getElementById('password').value;
+
+            socket.emit('admin-login', { login, password }, (response) => {
+                if (response.success) {
+                    loginPanel.classList.add('hidden');
+                    controlPanel.classList.remove('hidden');
+                } else {
+                    errorMessage.textContent = response.message;
+                }
+            });
+        });
+
+        // --- Kontrola ---
+
+        openBtn.addEventListener('click', () => {
+            socket.emit('otworz-glosowanie');
+        });
+
+        closeBtn.addEventListener('click', () => {
+            socket.emit('zamknij-glosowanie');
+        });
+
+        // Odbieranie aktualizacji stanu z serwera
+        socket.on('status-glosowania', (state) => {
+            currentVoteNr.textContent = state.number;
+            
+            if (state.isOpen) {
+                statusText.textContent = 'OTWARTE';
+                statusText.style.color = '#007000'; // Zielony
+                openBtn.disabled = true;
+                closeBtn.disabled = false;
+            } else {
+                statusText.textContent = 'ZAMKNIĘTE';
+                statusText.style.color = '#990000'; // Czerwony
+                openBtn.disabled = false;
+                closeBtn.disabled = true;
+            }
+        });
+
+        // Odbieranie początkowego stanu (przy połączeniu)
+        socket.on('current-state', (state) => {
+             // Wstępna aktualizacja przy ładowaniu strony
+             socket.emit('status-glosowania', state);
+        });
+
+    </script>
+</body>
+</html>

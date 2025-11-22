@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tablica Wyników Głosowania</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="result-header">GŁOSOWANIE NR <span id="glosowanie-nr">0</span></div>
+
+        <div style="display: flex; justify-content: space-between; align-items: baseline;">
+            <span style="font-size: 2.5em; font-weight: bold;">GŁOSOWAŁO</span>
+            <span id="voted-count">0</span>
+        </div>
+
+        <table class="results-table">
+            <tr>
+                <td style="color: #007000; font-weight: bold;">ZA</td>
+                <td id="votes-za">0</td>
+            </tr>
+            <tr>
+                <td style="color: #990000; font-weight: bold;">PRZECIW</td>
+                <td id="votes-przeciw">0</td>
+            </tr>
+            <tr>
+                <td style="color: #CCCC00; font-weight: bold;">WSTRZYMAŁO SIĘ</td>
+                <td id="votes-wstrzymaloSie">0</td>
+            </tr>
+        </table>
+    </div>
+
+    <script>
+        // Połączenie z Socket.IO
+        const socket = io();
+
+        const glosowanieNr = document.getElementById('glosowanie-nr');
+        const votedCount = document.getElementById('voted-count');
+        const votesZa = document.getElementById('votes-za');
+        const votesPrzeciw = document.getElementById('votes-przeciw');
+        const votesWstrzymaloSie = document.getElementById('votes-wstrzymaloSie');
+
+        /**
+         * Funkcja aktualizująca wyświetlane wyniki
+         * @param {Object} state - Obiekt ze stanem głosowania
+         */
+        function updateDisplay(state) {
+            glosowanieNr.textContent = state.number;
+            votedCount.textContent = state.votedUsers.length;
+            
+            votesZa.textContent = state.votes.za;
+            votesPrzeciw.textContent = state.votes.przeciw;
+            votesWstrzymaloSie.textContent = state.votes.wstrzymaloSie;
+        }
+
+        // 1. Odbieranie początkowego stanu (przy połączeniu)
+        socket.on('current-state', (state) => {
+            updateDisplay(state);
+        });
+
+        // 2. Odbieranie aktualizacji wyników w trakcie otwartego głosowania
+        socket.on('aktualizacja-wynikow-live', (state) => {
+            updateDisplay(state);
+        });
+        
+        // 3. Odbieranie wyników po zamknięciu (jeśli jest potrzebne)
+        socket.on('glosowanie-zamkniete', (state) => {
+             // W tym przypadku robimy to samo co live, aby upewnić się, że ostatnie dane są widoczne
+             updateDisplay(state);
+        });
+
+    </script>
+</body>
+</html>

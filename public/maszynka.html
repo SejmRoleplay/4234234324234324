@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maszynka Sejmowa</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+    <div class="container" id="login-panel" style="max-width: 400px;">
+        <h1>Logowanie do Maszynki</h1>
+        <form class="auth-form" id="user-login-form">
+            <input type="text" id="login" placeholder="Login (np. pp)" required>
+            <input type="password" id="password" placeholder="Hasło" required>
+            <button type="submit" class="auth-submit-btn">Zaloguj</button>
+            <p id="error-message-user" style="color: #ff5555; text-align: center;"></p>
+        </form>
+    </div>
+
+    <div class="container hidden" id="voting-machine-panel">
+        
+        <span class="name-display">👤 <span id="user-full-name">Imię Nazwisko</span></span>
+        
+        <div class="card-display" id="display-area">
+            <h2>Głosowanie nr <span id="current-vote-nr-machine">0</span></h2>
+            <div class="status-text" id="status-message">Oczekiwanie na głosowanie</div>
+        </div>
+
+        <div class="btn-group" id="vote-buttons">
+            <button id="vote-za" data-vote="za" class="btn c-green hidden">ZA</button>
+            <button id="vote-przeciw" data-vote="przeciw" class="btn c-red hidden">PRZECIW</button>
+            <button id="vote-wstrzymaloSie" data-vote="wstrzymaloSie" class="btn c-yellow hidden">WSTRZYMAJ SIĘ</button>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        const loginPanel = document.getElementById('login-panel');
+        const votingMachinePanel = document.getElementById('voting-machine-panel');
+        const userLoginForm = document.getElementById('user-login-form');
+        const errorMessageUser = document.getElementById('error-message-user');
+        
+        const userFullName = document.getElementById('user-full-name');
+        const currentVoteNrMachine = document.getElementById('current-vote-nr-machine');
+        const displayArea = document.getElementById('display-area');
+        const statusMessage = document.getElementById('status-message');
+        const voteButtons = document.getElementById('vote-buttons');
+        
+        let currentUser = null; // Przechowuje dane zalogowanego posła
+        let hasVoted = false;   // Flaga, czy poseł zagłosował w bieżącej turze
+
+        // --- Logowanie ---
+
+        userLoginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const login = document.getElementById('login').value;
+            const password = document.getElementById('password').value;
+
+            socket.emit('user-login', { login, password }, (response) => {
+                if (response.success) {
+                    currentUser = response.user;
+                    userFullName.textContent = currentUser.name;
+                    
+                    loginPanel.classList.add('hidden');
+                    votingMachinePanel.classList.remove('hidden');
+                } else {
+                    errorMessageUser.textContent = response.message;
+                }
+            });
+        });
+
+        // --- Logika Głosowania ---
+        
+        // Ustawienie nasłuchiwania na przyciski głosowania
+        voteButtons.addEventListener('click', (e) => {
+            if (!currentUser || hasVoted) return;
+            
+            const button = e.target.closest('button[data-vote]');
+            if (!button) return;
+
+            const voteType = button.dataset.vote; // za, przeciw, wstrzymaloSie
+            
+            // Wysyłanie głosu do serwera
+            socket.emit('oddaj-glos', { login: currentUser.login, vote: voteType }, (response) => {
+                if (response.success) {
+                    hasVoted = true;
+                    // Zmiana wyglądu po oddaniu głosu (jak na screenie)
+                    displayConfirmation(voteType);
+                    // Ukrycie przycisków
+                    hideButtons();
+                } else {
+                    // Jeśli wystąpi błąd (np. głosowanie zamknięte), wyświetl komunikat
+                    statusMessage.textContent = response.message;
+                }
+            });
+        });
+
+        // --- Funkcje Wyświetlania ---
+
+        function showButtons() {
+            document.querySelectorAll('#vote-buttons .btn').forEach(btn => btn.classList.remove('hidden'));
+        }
+
+        function hideButtons() {
+            document.querySelectorAll('#vote-buttons .btn').forEach(btn => btn.classList.add('hidden'));
+        }
+
+        function resetDisplay(voteNr) {
+            displayArea.className = 'card-display'; // Reset koloru tła
+            statusMessage.textContent = 'Oczekiwanie na głosowanie';
+            statusMessage.style.color = 'black';
+            currentVoteNrMachine.textContent = voteNr;
+            hideButtons();
+        }
+
+        function displayConfirmation(voteType) {
+            let colorClass, text;
+
+            if (voteType === 'za') {
+                colorClass = 'c-green';
+                text = 'ZA';
+            } else if (voteType === 'przeciw') {
+                colorClass = 'c-red';
+                text = 'PRZECIW';
+            } else if (voteType === 'wstrzymaloSie') {
+                colorClass = 'c-yellow';
+                text = 'WSTRZYMAŁO SIĘ';
+            }
+            
+            displayArea.classList.remove('c-green', 'c-red', 'c-yellow'); // Usuń poprzedni kolor
+            displayArea.classList.add(colorClass); // Ustaw nowy kolor
+            statusMessage.textContent = 'Głos: ' + text;
+            statusMessage.style.color = 'white'; // Biały tekst na kolorowym tle
+        }
+        
+        // --- Obsługa Socket.IO (Synchronizacja) ---
+
+        // Odbieranie aktualizacji stanu z serwera (otwarcie/zamknięcie)
+        socket.on('glosowanie-otwarte', (state) => {
+            resetDisplay(state.number); // Resetujemy ekran
+            hasVoted = false; // Resetujemy flagę głosowania
+            displayArea.className = 'card-display'; // Ustaw tło na białe
+            statusMessage.textContent = 'Trwa głosowanie...';
+            statusMessage.style.color = 'black';
+            showButtons(); // Pokaż przyciski
+        });
+
+        socket.on('glosowanie-zamkniete', (state) => {
+            currentVoteNrMachine.textContent = state.number;
+            displayArea.className = 'card-display'; // Ustaw tło na białe
+            statusMessage.textContent = 'Głosowanie ZAMKNIĘTE. Czekaj na następne.';
+            statusMessage.style.color = 'black';
+            hideButtons(); // Ukryj przyciski
+            hasVoted = false; // Resetujemy, aby móc głosować w następnej turze
+        });
+        
+        // Odbieranie początkowego stanu (przy połączeniu)
+        socket.on('current-state', (state) => {
+            // Jeśli klient łączy się i głosowanie jest już otwarte, musimy pokazać przyciski
+             currentVoteNrMachine.textContent = state.number;
+             if (state.isOpen) {
+                 statusMessage.textContent = 'Trwa głosowanie...';
+                 showButtons();
+             } else {
+                 statusMessage.textContent = 'Oczekiwanie na głosowanie';
+                 hideButtons();
+             }
+        });
+
+    </script>
+</body>
+</html>

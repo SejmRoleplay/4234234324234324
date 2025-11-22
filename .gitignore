@@ -1,0 +1,7 @@
+# Katalog zawierający pakiety pobrane przez npm (zawsze duży)
+/node_modules
+
+# Pliki logów i debugowania
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
